@@ -7,6 +7,7 @@ public class FluidTank {
     private FluidType type;
     private int fill;
     private final int maxFill;
+    private int pressure;
 
     public FluidTank(FluidType type, int maxFill) {
         this.type = type;
@@ -18,4 +19,5 @@ public class FluidTank {
     public int getFill() { return fill; }
     public void setFill(int fill) { this.fill = fill; }
     public int getMaxFill() { return maxFill; }
+    public int getPressure() { return pressure; }
 }
