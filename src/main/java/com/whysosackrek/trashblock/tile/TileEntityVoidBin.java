@@ -4,6 +4,7 @@ import api.hbm.fluidmk2.IFluidStandardReceiverMK2;
 import com.hbm.inventory.fluid.FluidType;
 import com.hbm.inventory.fluid.Fluids;
 import com.hbm.inventory.fluid.tank.FluidTank;
+import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.Optional;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.ISidedInventory;
@@ -17,6 +18,14 @@ import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.FluidTankInfo;
 import net.minecraftforge.fluids.IFluidHandler;
 
+import java.lang.reflect.Array;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
 @Optional.Interface(iface = "api.hbm.fluidmk2.IFluidStandardReceiverMK2", modid = "hbm")
 public class TileEntityVoidBin extends TileEntity implements ISidedInventory, IFluidHandler, IFluidStandardReceiverMK2 {
     public static final int INVENTORY_SIZE = 8;
@@ -28,15 +37,25 @@ public class TileEntityVoidBin extends TileEntity implements ISidedInventory, IF
     private final net.minecraftforge.fluids.FluidTank forgeTank =
             new net.minecraftforge.fluids.FluidTank(FLUID_CAPACITY);
 
-    // HBM's native tank is exposed directly to FluidNetMK2.
-    private final FluidTank hbmTank = new FluidTank(Fluids.NONE, FLUID_CAPACITY);
-    private final FluidTank[] hbmTanks = new FluidTank[] { hbmTank };
+    // One native HBM tank per fluid type: HBM networks are separated by FluidType.
+    private FluidTank[] hbmTanks = new FluidTank[0];
+    private final List<Object> hbmPorts = new ArrayList<Object>();
+    private boolean hbmPortsInitialized;
+    private boolean hbmPortsFailed;
+    private boolean hbmLoaded = true;
+    private Method hbmPortUpdate;
+    private Method hbmPortSubscribe;
+    private Method hbmPortDisable;
 
     @Override
     public void updateEntity() {
         super.updateEntity();
         if (worldObj == null || worldObj.isRemote) {
             return;
+        }
+
+        if (Loader.isModLoaded("hbm")) {
+            updateHbmCompatibility();
         }
 
         boolean changed = false;
@@ -52,14 +71,161 @@ public class TileEntityVoidBin extends TileEntity implements ISidedInventory, IF
             changed = true;
         }
 
-        if (hbmTank.getFill() > 0) {
-            hbmTank.setFill(0);
-            changed = true;
+        for (FluidTank tank : hbmTanks) {
+            if (tank.getFill() > 0) {
+                tank.setFill(0);
+                changed = true;
+            }
         }
 
         if (changed) {
             markDirty();
         }
+    }
+
+    /*
+     * HBM 1.7.10 uses TilePort/UNINOS ports in addition to IFluidReceiverMK2.
+     * We create one input port for every registered HBM fluid type. Reflection
+     * keeps HBM optional: the base VoidBin tile still loads without the mod.
+     */
+    @Optional.Method(modid = "hbm")
+    private void updateHbmCompatibility() {
+        if (!hbmPortsInitialized && !hbmPortsFailed) {
+            initializeHbmPorts();
+        }
+        if (hbmPorts.isEmpty() || hbmPortUpdate == null || hbmPortSubscribe == null) {
+            return;
+        }
+        try {
+            for (Object port : hbmPorts) {
+                hbmPortUpdate.invoke(port, worldObj);
+                hbmPortSubscribe.invoke(port, worldObj);
+            }
+        } catch (Exception exception) {
+            hbmPortsFailed = true;
+            exception.printStackTrace();
+            disableHbmPorts();
+        }
+    }
+
+    @Optional.Method(modid = "hbm")
+    private void initializeHbmPorts() {
+        hbmPortsInitialized = true;
+        try {
+            Set<FluidType> types = new LinkedHashSet<FluidType>();
+            addFluidTypes(types, Fluids.metaOrder);
+            addFluidTypes(types, Fluids.customFluids);
+            addFluidTypes(types, Fluids.foreignFluids);
+            types.remove(Fluids.NONE);
+
+            List<FluidTank> tanks = new ArrayList<FluidTank>();
+            for (FluidType type : types) {
+                if (type != null) {
+                    tanks.add(new FluidTank(type, FLUID_CAPACITY));
+                }
+            }
+            hbmTanks = tanks.toArray(new FluidTank[tanks.size()]);
+
+            Class<?> portClass = Class.forName("com.hbm.tileentity.TilePort");
+            Class<?> blockPosClass = Class.forName("com.hbm.util.fauxpointtwelve.BlockPos");
+            Class<?> dirPosClass = Class.forName("com.hbm.util.fauxpointtwelve.DirPos");
+            Constructor<?> blockPosConstructor = blockPosClass.getConstructor(
+                    Integer.TYPE, Integer.TYPE, Integer.TYPE);
+            Constructor<?> dirPosConstructor = dirPosClass.getConstructor(
+                    Integer.TYPE, Integer.TYPE, Integer.TYPE, ForgeDirection.class);
+
+            Object blockPos = blockPosConstructor.newInstance(xCoord, yCoord, zCoord);
+            Object blockPosArray = Array.newInstance(blockPosClass, 1);
+            Array.set(blockPosArray, 0, blockPos);
+
+            ForgeDirection[] directions = ForgeDirection.VALID_DIRECTIONS;
+            Object dirPosArray = Array.newInstance(dirPosClass, directions.length);
+            for (int i = 0; i < directions.length; i++) {
+                ForgeDirection direction = directions[i];
+                Object connection = dirPosConstructor.newInstance(
+                        xCoord + direction.offsetX,
+                        yCoord + direction.offsetY,
+                        zCoord + direction.offsetZ,
+                        direction);
+                Array.set(dirPosArray, i, connection);
+            }
+
+            Method setupOwner = portClass.getMethod("setupOwner", Object.class);
+            Method setupPositions = portClass.getMethod("setupPositions", blockPosArray.getClass());
+            Method setupConnections = portClass.getMethod("setupConnections", dirPosArray.getClass());
+            hbmPortUpdate = portClass.getMethod("update", worldObj.getClass().getSuperclass());
+            hbmPortSubscribe = portClass.getMethod("checkSubscribe", worldObj.getClass().getSuperclass());
+            hbmPortDisable = portClass.getMethod("disableIfPresent", worldObj.getClass().getSuperclass());
+
+            Method setupType = null;
+            for (Method method : portClass.getMethods()) {
+                if ("setupType".equals(method.getName()) && method.getParameterTypes().length == 1) {
+                    setupType = method;
+                    break;
+                }
+            }
+            if (setupType == null) {
+                throw new NoSuchMethodException("TilePort.setupType");
+            }
+
+            for (FluidTank tank : hbmTanks) {
+                Object provider = tank.getTankType().getClass()
+                        .getMethod("getNetworkProvider").invoke(tank.getTankType());
+                if (provider == null) {
+                    continue;
+                }
+                Object port = portClass.newInstance();
+                setupOwner.invoke(port, this);
+                setupType.invoke(port, provider);
+                setupPositions.invoke(port, blockPosArray);
+                setupConnections.invoke(port, dirPosArray);
+                hbmPorts.add(port);
+            }
+        } catch (Exception exception) {
+            hbmPortsFailed = true;
+            exception.printStackTrace();
+            disableHbmPorts();
+        }
+    }
+
+    @Optional.Method(modid = "hbm")
+    private void addFluidTypes(Set<FluidType> target, List<FluidType> source) {
+        if (source != null) {
+            target.addAll(source);
+        }
+    }
+
+    @Optional.Method(modid = "hbm")
+    private void disableHbmPorts() {
+        if (hbmPortDisable == null || worldObj == null) {
+            return;
+        }
+        for (Object port : hbmPorts) {
+            try {
+                hbmPortDisable.invoke(port, worldObj);
+            } catch (Exception ignored) {
+                // Continue disabling the remaining ports.
+            }
+        }
+        hbmPorts.clear();
+    }
+
+    @Override
+    public void invalidate() {
+        hbmLoaded = false;
+        if (Loader.isModLoaded("hbm")) {
+            disableHbmPorts();
+        }
+        super.invalidate();
+    }
+
+    @Override
+    public void onChunkUnload() {
+        hbmLoaded = false;
+        if (Loader.isModLoaded("hbm")) {
+            disableHbmPorts();
+        }
+        super.onChunkUnload();
     }
 
     // Forge fluid API: a real 16-bucket buffer is filled by pipes and emptied each tick.
@@ -96,8 +262,6 @@ public class TileEntityVoidBin extends TileEntity implements ISidedInventory, IF
         return new FluidTankInfo[] { forgeTank.getInfo() };
     }
 
-    // HBM NTM 1.0.27_X5896 FluidNetMK2 API. The standard receiver derives
-    // demand, transfer and pressure range from the native HBM tank.
     @Optional.Method(modid = "hbm")
     @Override
     public FluidTank[] getAllTanks() {
@@ -112,20 +276,8 @@ public class TileEntityVoidBin extends TileEntity implements ISidedInventory, IF
 
     @Optional.Method(modid = "hbm")
     @Override
-    public boolean canConnect(FluidType type, ForgeDirection direction) {
-        if (type == null || direction == null || direction == ForgeDirection.UNKNOWN) {
-            return false;
-        }
-        if (hbmTank.getTankType() != type) {
-            hbmTank.setTankType(type);
-        }
-        return true;
-    }
-
-    @Optional.Method(modid = "hbm")
-    @Override
     public boolean isLoaded() {
-        return worldObj != null && !isInvalid();
+        return worldObj != null && !isInvalid() && hbmLoaded;
     }
 
     @Override
@@ -254,8 +406,9 @@ public class TileEntityVoidBin extends TileEntity implements ISidedInventory, IF
         } else {
             forgeTank.setFluid(null);
         }
-        // The Cyclic-style buffer is intentionally emptied every server tick.
-        hbmTank.setFill(0);
+        for (FluidTank tank : hbmTanks) {
+            tank.setFill(0);
+        }
     }
 
     @Override
