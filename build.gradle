@@ -25,6 +25,19 @@ minecraft {
     runDir = 'run'
 }
 
+sourceSets {
+    // Minimal compile-time signatures copied from HBM NTM 1.0.27_X5896.
+    // This source set is on the main compile classpath only and is never packaged.
+    hbmApi {
+        java.srcDir 'src/hbmApi/java'
+    }
+    main {
+        compileClasspath += sourceSets.hbmApi.output
+    }
+}
+
+compileJava.dependsOn compileHbmApiJava
+
 processResources {
     inputs.property 'version', project.version
     inputs.property 'mcversion', '1.7.10'
