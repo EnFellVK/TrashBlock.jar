@@ -73,6 +73,12 @@ public class TileEntityVoidBin extends TileEntity implements IFluidHandler, IFlu
 
     @Optional.Method(modid = "hbm")
     @Override
+    public int[] getReceivingPressureRange(FluidType type) {
+        return new int[] { 0, 5 };
+    }
+
+    @Optional.Method(modid = "hbm")
+    @Override
     public long transferFluid(FluidType type, int pressure, long amount) {
         return acceptFluid(amount, true);
     }
