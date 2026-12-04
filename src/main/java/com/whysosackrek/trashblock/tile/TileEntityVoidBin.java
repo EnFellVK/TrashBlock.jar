@@ -136,7 +136,8 @@ public class TileEntityVoidBin extends TileEntity implements ISidedInventory, IF
         if (accepted > 0) {
             markDirty();
         }
-        return accepted;
+        // HBM FluidNetMK2 expects the amount that could NOT be accepted.
+        return amount - accepted;
     }
 
     @Optional.Method(modid = "hbm")
