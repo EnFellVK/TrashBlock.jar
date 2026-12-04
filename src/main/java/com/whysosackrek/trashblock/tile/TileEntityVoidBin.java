@@ -153,9 +153,10 @@ public class TileEntityVoidBin extends TileEntity implements ISidedInventory, IF
             Method setupOwner = portClass.getMethod("setupOwner", Object.class);
             Method setupPositions = portClass.getMethod("setupPositions", blockPosArray.getClass());
             Method setupConnections = portClass.getMethod("setupConnections", dirPosArray.getClass());
-            hbmPortUpdate = portClass.getMethod("update", worldObj.getClass().getSuperclass());
-            hbmPortSubscribe = portClass.getMethod("checkSubscribe", worldObj.getClass().getSuperclass());
-            hbmPortDisable = portClass.getMethod("disableIfPresent", worldObj.getClass().getSuperclass());
+            Class<?> worldClass = Class.forName("net.minecraft.world.World");
+            hbmPortUpdate = portClass.getMethod("update", worldClass);
+            hbmPortSubscribe = portClass.getMethod("checkSubscribe", worldClass);
+            hbmPortDisable = portClass.getMethod("disableIfPresent", worldClass);
 
             Method setupType = null;
             for (Method method : portClass.getMethods()) {
