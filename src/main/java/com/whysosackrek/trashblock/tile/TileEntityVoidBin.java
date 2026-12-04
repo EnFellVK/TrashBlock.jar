@@ -1,7 +1,8 @@
 package com.whysosackrek.trashblock.tile;
 
-import api.hbm.fluidmk2.IFluidReceiverMK2;
+import api.hbm.fluidmk2.IFluidStandardReceiverMK2;
 import com.hbm.inventory.fluid.FluidType;
+import com.hbm.inventory.fluid.Fluids;
 import com.hbm.inventory.fluid.tank.FluidTank;
 import cpw.mods.fml.common.Optional;
 import net.minecraft.entity.player.EntityPlayer;
@@ -16,8 +17,8 @@ import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.FluidTankInfo;
 import net.minecraftforge.fluids.IFluidHandler;
 
-@Optional.Interface(iface = "api.hbm.fluidmk2.IFluidReceiverMK2", modid = "hbm")
-public class TileEntityVoidBin extends TileEntity implements ISidedInventory, IFluidHandler, IFluidReceiverMK2 {
+@Optional.Interface(iface = "api.hbm.fluidmk2.IFluidStandardReceiverMK2", modid = "hbm")
+public class TileEntityVoidBin extends TileEntity implements ISidedInventory, IFluidHandler, IFluidStandardReceiverMK2 {
     public static final int INVENTORY_SIZE = 8;
     public static final int FLUID_CAPACITY = 16 * 1000;
     private static final String NBT_ITEMS = "VoidBinItems";
@@ -27,10 +28,9 @@ public class TileEntityVoidBin extends TileEntity implements ISidedInventory, IF
     private final net.minecraftforge.fluids.FluidTank forgeTank =
             new net.minecraftforge.fluids.FluidTank(FLUID_CAPACITY);
 
-    // Kept as Object so the TileEntity can still be loaded when HBM is absent.
-    // These values are only accessed by @Optional methods while HBM is installed.
-    private Object hbmFluidType;
-    private int hbmFluidAmount;
+    // HBM's native tank is exposed directly to FluidNetMK2.
+    private final FluidTank hbmTank = new FluidTank(Fluids.NONE, FLUID_CAPACITY);
+    private final FluidTank[] hbmTanks = new FluidTank[] { hbmTank };
 
     @Override
     public void updateEntity() {
@@ -52,8 +52,8 @@ public class TileEntityVoidBin extends TileEntity implements ISidedInventory, IF
             changed = true;
         }
 
-        if (hbmFluidAmount > 0) {
-            hbmFluidAmount = 0;
+        if (hbmTank.getFill() > 0) {
+            hbmTank.setFill(0);
             changed = true;
         }
 
@@ -96,48 +96,18 @@ public class TileEntityVoidBin extends TileEntity implements ISidedInventory, IF
         return new FluidTankInfo[] { forgeTank.getInfo() };
     }
 
-    // HBM NTM 1.0.27_X5896 FluidNetMK2 API.
+    // HBM NTM 1.0.27_X5896 FluidNetMK2 API. The standard receiver derives
+    // demand, transfer and pressure range from the native HBM tank.
     @Optional.Method(modid = "hbm")
     @Override
     public FluidTank[] getAllTanks() {
-        FluidType type = (FluidType) hbmFluidType;
-        if (type == null) {
-            return FluidTank.EMPTY_ARRAY;
-        }
-        FluidTank tank = new FluidTank(type, FLUID_CAPACITY);
-        tank.setFill(hbmFluidAmount);
-        return new FluidTank[] { tank };
+        return hbmTanks;
     }
 
     @Optional.Method(modid = "hbm")
     @Override
-    public long getDemand(FluidType type, int pressure) {
-        if (type == null || (hbmFluidType != null && hbmFluidType != type)) {
-            return 0L;
-        }
-        return Math.max(0, FLUID_CAPACITY - hbmFluidAmount);
-    }
-
-    @Optional.Method(modid = "hbm")
-    @Override
-    public int[] getReceivingPressureRange(FluidType type) {
-        return new int[] { 0, 5 };
-    }
-
-    @Optional.Method(modid = "hbm")
-    @Override
-    public long transferFluid(FluidType type, int pressure, long amount) {
-        if (type == null || amount <= 0 || (hbmFluidType != null && hbmFluidType != type)) {
-            return 0L;
-        }
-        hbmFluidType = type;
-        int accepted = (int) Math.min(amount, Math.max(0, FLUID_CAPACITY - hbmFluidAmount));
-        hbmFluidAmount += accepted;
-        if (accepted > 0) {
-            markDirty();
-        }
-        // HBM FluidNetMK2 expects the amount that could NOT be accepted.
-        return amount - accepted;
+    public FluidTank[] getReceivingTanks() {
+        return hbmTanks;
     }
 
     @Optional.Method(modid = "hbm")
@@ -146,10 +116,9 @@ public class TileEntityVoidBin extends TileEntity implements ISidedInventory, IF
         if (type == null || direction == null || direction == ForgeDirection.UNKNOWN) {
             return false;
         }
-        if (hbmFluidType != null && hbmFluidType != type) {
-            hbmFluidAmount = 0;
+        if (hbmTank.getTankType() != type) {
+            hbmTank.setTankType(type);
         }
-        hbmFluidType = type;
         return true;
     }
 
@@ -286,8 +255,7 @@ public class TileEntityVoidBin extends TileEntity implements ISidedInventory, IF
             forgeTank.setFluid(null);
         }
         // The Cyclic-style buffer is intentionally emptied every server tick.
-        hbmFluidAmount = 0;
-        hbmFluidType = null;
+        hbmTank.setFill(0);
     }
 
     @Override
