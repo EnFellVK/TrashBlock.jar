@@ -1,0 +1,15 @@
+[
+  {
+    "modid": "trashblock",
+    "name": "TrashBlock",
+    "description": "A void bin that deletes items and accepts Forge-compatible fluids.",
+    "version": "${version}",
+    "mcversion": "${mcversion}",
+    "url": "https://github.com/EnFellVK/TrashBlock.jar",
+    "authorList": ["EnFellVK"],
+    "credits": "",
+    "logoFile": "",
+    "screenshots": [],
+    "dependencies": []
+  }
+]
