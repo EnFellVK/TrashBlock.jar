@@ -5,8 +5,6 @@ import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.inventory.Slot;
 import org.lwjgl.opengl.GL11;
 
-import java.io.IOException;
-
 public class GuiVoidBin extends GuiContainer {
     private final ContainerVoidBin binContainer;
 
@@ -26,25 +24,10 @@ public class GuiVoidBin extends GuiContainer {
     }
 
     @Override
-    protected void drawSlot(Slot slot) {
-        if (slot.slotNumber == 0) {
-            int oldX = slot.xDisplayPosition;
-            int oldY = slot.yDisplayPosition;
-            slot.xDisplayPosition = oldX + 3;
-            slot.yDisplayPosition = oldY + 3;
-            super.drawSlot(slot);
-            slot.xDisplayPosition = oldX;
-            slot.yDisplayPosition = oldY;
-            return;
-        }
-        super.drawSlot(slot);
-    }
-
-    @Override
-    protected void mouseClicked(int mouseX, int mouseY, int mouseButton) throws IOException {
+    protected void mouseClicked(int mouseX, int mouseY, int mouseButton) {
         Slot trashSlot = (Slot) inventorySlots.inventorySlots.get(0);
-        int slotLeft = guiLeft + trashSlot.xDisplayPosition;
-        int slotTop = guiTop + trashSlot.yDisplayPosition;
+        int slotLeft = guiLeft + trashSlot.xDisplayPosition - 3;
+        int slotTop = guiTop + trashSlot.yDisplayPosition - 3;
         if (mouseX >= slotLeft && mouseX < slotLeft + 22
                 && mouseY >= slotTop && mouseY < slotTop + 22) {
             handleMouseClick(trashSlot, 0, mouseButton, 0);
