@@ -2,9 +2,12 @@ buildscript {
     repositories {
         mavenCentral()
         maven { url = 'https://maven.minecraftforge.net/' }
+        maven { url = 'https://jitpack.io' }
     }
     dependencies {
-        classpath 'net.minecraftforge.gradle:ForgeGradle:1.2-SNAPSHOT'
+        // The GTNH-maintained 1.2.11 fork fixes the obsolete Mojang S3 download URL
+        // used by the original ForgeGradle 1.2 release.
+        classpath 'com.github.GTNewHorizons:ForgeGradle:1.2.11'
     }
 }
 
