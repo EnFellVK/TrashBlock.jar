@@ -25,6 +25,8 @@ minecraft {
     runDir = 'run'
 }
 
+configurations.hbmApiCompile.extendsFrom(configurations.compile)
+
 sourceSets {
     // Minimal compile-time signatures copied from HBM NTM 1.0.27_X5896.
     // This source set is on the main compile classpath only and is never packaged.
