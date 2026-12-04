@@ -75,7 +75,7 @@ public class ContainerVoidBin extends Container {
 
     public void layoutSlots(int guiWidth, int guiHeight) {
         ((Slot) inventorySlots.get(0)).xDisplayPosition = guiWidth / 2 - 11;
-        ((Slot) inventorySlots.get(0)).yDisplayPosition = 25;
+        ((Slot) inventorySlots.get(0)).yDisplayPosition = 28;
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 9; col++) {
                 Slot slot = (Slot) inventorySlots.get(1 + col + row * 9);
